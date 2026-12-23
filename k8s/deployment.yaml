@@ -7,17 +7,14 @@ metadata:
     app: juice-shop
 
 spec:
-  replicas: 2
+  replicas: 1
 
   selector:
     matchLabels:
       app: juice-shop
 
   strategy:
-    type: RollingUpdate
-    rollingUpdate:
-      maxSurge: 1
-      maxUnavailable: 0
+    type: Recreate
 
   template:
     metadata:
@@ -27,7 +24,7 @@ spec:
     spec:
       containers:
         - name: juice-shop
-          image: bkimminich/juice-shop:v20.3.0
+          image: juice-shop-persistent-fix:20.3.0
           imagePullPolicy: IfNotPresent
 
           ports:
@@ -60,6 +57,11 @@ spec:
             limits:
               cpu: "500m"
               memory: "768Mi"
+
+          volumeMounts:
+            - name: juice-shop-data
+              mountPath: /juice-shop/data/juiceshop.sqlite
+              subPath: juiceshop.sqlite
 
         - name: pentest-logger
           image: nginx:1.28-alpine
@@ -103,6 +105,10 @@ spec:
               readOnly: true
 
       volumes:
+        - name: juice-shop-data
+          persistentVolumeClaim:
+            claimName: juice-shop-data
+
         - name: pentest-logger-config
           configMap:
             name: pentest-logger

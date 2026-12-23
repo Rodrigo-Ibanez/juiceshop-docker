@@ -12,13 +12,13 @@ O OWASP Juice Shop é intencionalmente vulnerável e destinado a treinamento. Ut
 - **Etapa 7:** documentação, revisão de segurança e consolidação das evidências.
 - **Etapa 8:** publicação final e revisão do repositório público.
 
-O ambiente original foi desmontado em 29/10/2026. Portanto, os resultados de execução descritos neste documento são registros históricos de validações realizadas antes do teardown.
+O ambiente original foi desmontado em 29/10/2026. Os resultados E9 e E11 são registros históricos das reproduções realizadas naquela data. Posteriormente, foi realizada uma nova validação técnica da persistência de dados, documentada na seção 17.
 
 A reprodução em um clone separado foi realizada em 29/10/2026 e está documentada em `evidencias/E9-reproducao-clone.md`.
 
 ## 3. Ambiente utilizado
 
-Versões observadas durante a validação em 29/10/2026:
+Versões e configuração observadas na validação histórica de 29/10/2026:
 
 | Componente | Versão ou configuração |
 |---|---|
@@ -35,7 +35,7 @@ Versões observadas durante a validação em 29/10/2026:
 
 As versões podem mudar em instalações futuras.
 
-## 4. Arquitetura final
+## 4. Arquitetura histórica (29/10/2026)
 
 ```text
 Navegador no Windows
@@ -95,8 +95,11 @@ Os arquivos Docker Compose representam a arquitetura inicial do projeto. A arqui
 |           `-- juiceshop.local.crt
 |-- k8s/
 |   |-- namespace.yaml
+|   |-- pvc.yaml
 |   |-- deployment.yaml
 |   `-- service.yaml
+|-- patches/
+|   `-- juice-shop-v20.3.0-persistent-startup.patch
 |-- scripts/
 |   `-- validar-juice-shop.ps1
 |-- docs/
@@ -693,3 +696,86 @@ Consulte `evidencias/E7-teardown-final.txt`. A verificação local não substitu
 - **Revisão de segurança:** revisar arquivos, capturas, histórico Git e referências antes da publicação final.
 
 Não considerar a Etapa 8 concluída até que a revisão final seja aprovada e os commits locais sejam publicados no GitHub.
+
+## 17. Persistência de dados — correção de inicialização
+
+### 17.1. Causa raiz
+
+A investigação do código-fonte oficial do OWASP Juice Shop v20.3.0 identificou que a inicialização de produção executava `sequelize.sync({ force: true })`. Essa opção recria as tabelas e pode apagar contas, progresso e outros dados, mesmo quando o banco SQLite está em um PersistentVolumeClaim.
+
+O problema não era simplesmente a ausência de armazenamento persistente no Kubernetes: o processo de inicialização da aplicação destruía os dados persistidos.
+
+### 17.2. Correção implementada
+
+O patch `patches/juice-shop-v20.3.0-persistent-startup.patch` foi preparado sobre o código-fonte oficial v20.3.0.
+
+A correção remove a recriação forçada das tabelas na inicialização de produção, executa a carga inicial somente quando o banco está vazio, interrompe a inicialização se detectar uma base parcialmente inicializada e reconstrói os caches a partir dos registros persistidos.
+
+O comportamento de `createApp()` usado nos testes automatizados foi mantido, incluindo o isolamento dos testes com `force: true`.
+
+### 17.3. Construção da imagem corrigida
+
+A imagem `juice-shop-persistent-fix:20.3.0` é local. Ela deve ser construída a partir do código-fonte oficial v20.3.0 com o patch aplicado; não é uma imagem pública disponível para download.
+
+Exemplo de aplicação do patch em um clone que contenha a pasta `patches`:
+
+```powershell
+git clone --branch v20.3.0 --depth 1 https://github.com/juice-shop/juice-shop.git .\juice-shop-src
+cd .\juice-shop-src
+git apply --check ..\patches\juice-shop-v20.3.0-persistent-startup.patch
+git apply ..\patches\juice-shop-v20.3.0-persistent-startup.patch
+npm ci
+npm run build:frontend
+npm run build:server
+docker build -t juice-shop-persistent-fix:20.3.0 .
+```
+
+Carregue a imagem no cluster kind:
+
+```powershell
+kind load docker-image juice-shop-persistent-fix:20.3.0 --name juiceshop-local
+```
+
+### 17.4. Configuração Kubernetes
+
+A configuração atual versionada utiliza uma réplica, estratégia `Recreate`, PVC `juice-shop-data` e montagem do SQLite em `/juice-shop/data/juiceshop.sqlite`, usando `subPath`. O sidecar `pentest-logger` foi preservado.
+
+Arquivos: `k8s/pvc.yaml`, `k8s/deployment.yaml` e `k8s/service.yaml`. O manifesto `k8s/fase2/` permanece como registro da configuração histórica da Fase 2.
+
+### 17.5. Validações realizadas
+
+As validações foram realizadas com o banco SQLite existente, sem substituí-lo por uma base vazia.
+
+| Verificação | Resultado |
+|---|---:|
+| Integridade SQLite | `ok` |
+| Usuários | 25 |
+| Desafios | 116 |
+| Produtos | 56 |
+| Conta de teste | `rodrigopentests@gmail.com` |
+| Desafios concluídos | 35 |
+
+Foram testadas a inicialização e reinicialização de contêiner Docker, a substituição do Pod Kubernetes e a exclusão e recriação do objeto Deployment. Após cada operação, o banco no PVC manteve sua integridade, a conta e os 35 desafios concluídos.
+
+A configuração ativa também foi conferida: uma réplica, estratégia `Recreate`, imagem corrigida e PVC `juice-shop-data`.
+
+### 17.6. Limitações e cuidados
+
+O SQLite foi mantido para o laboratório com uma única réplica. A estratégia `Recreate` evita a sobreposição de instâncias durante atualizações, mas não substitui backups. O PVC depende do armazenamento local do nó kind; sua existência não equivale a uma cópia de segurança independente. A exclusão do PVC ou de seu volume pode causar perda de dados, conforme a política de retenção do provisionador.
+
+## 18. Rastreabilidade dos testes — Fase 3
+
+Todos os testes práticos da Fase 3 devem utilizar o cabeçalho HTTP `X-Pentest-ID` para correlacionar requisições e logs do Nginx Edge e do Pod.
+
+### Padrão oficial
+
+`X-Pentest-ID: <NOME-DO-DESAFIO>-F3E<ETAPA>-<AAAAMMDD>-<NN>`
+
+Exemplo: `X-Pentest-ID: SECURITY-POLICY-F3E1-20261214-01`.
+
+- Nome do desafio em letras maiúsculas, separado por hífens; não utilizar nome pessoal.
+- Fase e etapa correspondentes.
+- Data no formato AAAAMMDD.
+- Sequencial de dois dígitos.
+
+Não alterar identificadores históricos em logs ou evidências. Divergências devem ser documentadas sem modificar os registros originais.

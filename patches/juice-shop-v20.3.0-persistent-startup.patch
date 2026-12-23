@@ -1,0 +1,169 @@
+diff --git a/.dockerignore b/.dockerignore
+index 528692d..5fd4481 100644
+--- a/.dockerignore
++++ b/.dockerignore
+@@ -31,3 +31,9 @@ scripts/
+ terraform/
+ test/
+ vagrant/
++
++# Local persistence test data and temporary backups
++/data/juiceshop.sqlite
++/data/juiceshop.sqlite-*
++/backups/
++/server.ts.bak-persistent-startup
+diff --git a/data/persistentData.ts b/data/persistentData.ts
+new file mode 100644
+index 0000000..a8acbcd
+--- /dev/null
++++ b/data/persistentData.ts
+@@ -0,0 +1,125 @@
++import config from 'config'
++import datacreator from './datacreator'
++import { UserModel } from '../models/user'
++import { ChallengeModel, CHALLENGE_KEYS } from '../models/challenge'
++import { ChallengeDependencyModel } from '../models/challengeDependency'
++import { HintModel } from '../models/hint'
++import { ProductModel } from '../models/product'
++import { loadStaticUserData } from './staticData'
++import type { Product as ProductConfig } from '../lib/config.schema'
++import * as datacache from './datacache'
++import * as utils from '../lib/utils'
++
++export async function hydrateDataCache () {
++  const staticUsers = await loadStaticUserData()
++
++  for (const userConfig of staticUsers) {
++    const email = userConfig.customDomain
++      ? userConfig.email
++      : `${userConfig.email}@${config.get<string>('application.domain')}`
++
++    const user = await UserModel.findOne({
++      where: { email },
++      paranoid: false
++    })
++
++    if (user == null) {
++      throw new Error(`Persistent data error: static user not found (${email})`)
++    }
++
++    datacache.users[userConfig.key] = user
++  }
++
++  const challenges = await ChallengeModel.findAll({
++    include: [ChallengeDependencyModel, HintModel]
++  })
++
++  const challengeKeys = new Set(challenges.map(challenge => challenge.key))
++  const missingChallenges = CHALLENGE_KEYS.filter(key => !challengeKeys.has(key))
++
++  if (missingChallenges.length > 0) {
++    throw new Error(
++      `Persistent data error: missing challenges (${missingChallenges.join(', ')})`
++    )
++  }
++
++  for (const challenge of challenges) {
++    datacache.challenges[challenge.key] = challenge
++  }
++
++  const products = await ProductModel.findAll({ paranoid: false })
++  const productConfigs = config.get<ProductConfig[]>('products')
++  const productNames = new Set(products.map(product => product.name))
++  const missingProducts = productConfigs
++    .filter(product => !productNames.has(product.name))
++    .map(product => product.name)
++
++  if (missingProducts.length > 0) {
++    throw new Error(
++      `Persistent data error: missing products (${missingProducts.join(', ')})`
++    )
++  }
++
++  const christmasConfig = productConfigs.find(product => product.useForChristmasSpecialChallenge)
++  const osaftConfig = productConfigs.find(product => product.urlForProductTamperingChallenge)
++  const blueprintConfig = productConfigs.find(product => product.fileForRetrieveBlueprintChallenge)
++
++  if (christmasConfig != null) {
++    const product = products.find(({ name }) => name === christmasConfig.name)
++    if (product == null) throw new Error('Persistent data error: Christmas product not found')
++    datacache.products.christmasSpecial = product
++  }
++
++  if (osaftConfig != null) {
++    const product = products.find(({ name }) => name === osaftConfig.name)
++    if (product == null) throw new Error('Persistent data error: O-Saft product not found')
++    datacache.products.osaft = product
++  }
++
++  if (blueprintConfig?.fileForRetrieveBlueprintChallenge) {
++    const blueprint = blueprintConfig.fileForRetrieveBlueprintChallenge
++    datacache.setRetrieveBlueprintChallengeFile(
++      utils.isUrl(blueprint) ? utils.extractFilename(blueprint) : blueprint
++    )
++  }
++}
++
++export async function initializePersistentData () {
++  const [usersCount, challengesCount, productsCount] = await Promise.all([
++    UserModel.count({ paranoid: false }),
++    ChallengeModel.count(),
++    ProductModel.count({ paranoid: false })
++  ])
++
++  const counts = [usersCount, challengesCount, productsCount]
++  const isEmptyDatabase = counts.every(count => count === 0)
++  const isIncompleteDatabase = counts.some(count => count === 0)
++
++  if (isIncompleteDatabase && !isEmptyDatabase) {
++    throw new Error(
++      `Persistent data error: incomplete database (Users=${usersCount}, Challenges=${challengesCount}, Products=${productsCount}). Startup aborted to protect existing data.`
++    )
++  }
++
++  if (isEmptyDatabase) {
++    await datacreator()
++  }
++
++  await hydrateDataCache()
++
++  const changeProductChallenge = datacache.challenges.changeProductChallenge
++  const osaftProduct = datacache.products.osaft
++
++  if (changeProductChallenge == null || osaftProduct == null) {
++    throw new Error('Persistent data error: product tampering challenge cache is incomplete')
++  }
++
++  await changeProductChallenge.update({
++    description: changeProductChallenge.description
++      .replace(/OWASP SSL Advanced Forensic Tool \(O-Saft\)/g, osaftProduct.name)
++      .replace(
++        'https://owasp.slack.com',
++        config.get<string>('challenges.overwriteUrlForProductTamperingChallenge')
++      )
++  })
++}
+diff --git a/server.ts b/server.ts
+index a8b429c..3462c32 100644
+--- a/server.ts
++++ b/server.ts
+@@ -64,6 +64,7 @@ import registerWebsocketEvents from './lib/startup/registerWebsocketEvents'
+ import restoreOverwrittenFilesWithOriginals from './lib/startup/restoreOverwrittenFilesWithOriginals'
+ 
+ import datacreator from './data/datacreator'
++import { initializePersistentData } from './data/persistentData'
+ import locales from './data/static/locales.json'
+ 
+ import { login } from './routes/login'
+@@ -761,9 +762,9 @@ errorhandler.title = `${config.get<string>('application.name')} (Express ${utils
+ 
+ export async function start (readyCallback?: () => void) {
+   const datacreatorEnd = startupGauge.startTimer({ task: 'datacreator' })
+-  await sequelize.sync({ force: true })
++  await sequelize.sync()
+   await preconditionsReady
+-  await datacreator()
++  await initializePersistentData()
+   datacreatorEnd()
+   const port = process.env.PORT ?? config.get('server.port')
+   process.env.BASE_PATH = process.env.BASE_PATH ?? config.get('server.basePath')
