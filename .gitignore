@@ -9,3 +9,22 @@ README-final-candidato.md
 
 # Certificados e chaves privadas do ambiente local
 nginx-edge/certs/
+
+# Artefatos locais de análise da Etapa 6
+/F3-E6-*.xml
+/F3-E6-*.yml
+/F3-E6-image-filesystem.tar
+/F3-E6-build-inspect/
+/F3-E6-config-inspect/
+/F3-E6-lib-inspect/
+/juice-shop/data/
+
+# Bancos e backups locais do laboratorio
+/backups/
+/juiceshop-pvc-inspection.sqlite
+
+# Backups locais de configuracao Nginx
+/nginx-edge/*.bak-*
+
+# Relatorios locais de scanner
+/trivy-juice-shop.json

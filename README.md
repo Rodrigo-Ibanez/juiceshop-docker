@@ -8,9 +8,8 @@ O OWASP Juice Shop é intencionalmente vulnerável e destinado a treinamento. Ut
 
 ## 2. Estado do projeto
 
-- **Etapas 1 a 6:** implantação, evolução da arquitetura e validações realizadas.
-- **Etapa 7:** documentação, revisão de segurança e consolidação das evidências.
-- **Etapa 8:** publicação final e revisão do repositório público.
+- **Etapas 1 a 7:** concluídas e documentadas.
+- **Etapa 8:** em andamento — revisão final do relatório, revisão de segurança do repositório e preparação para publicação e banca final.
 
 O ambiente original foi desmontado em 29/10/2026. Os resultados E9 e E11 são registros históricos das reproduções realizadas naquela data. Posteriormente, foi realizada uma nova validação técnica da persistência de dados, documentada na seção 17.
 
@@ -684,18 +683,19 @@ Consulte `evidencias/E7-teardown-final.txt`. A verificação local não substitu
 
 ## 16. Estado da entrega e pendências
 
-- **Etapas 1 a 6:** desenvolvidas e documentadas.
-- **Etapa 7:** documentação e evidências em revisão e consolidação.
-- **Etapa 8:** publicação final no GitHub ainda pendente de revisão e sincronização dos commits locais.
-- **Teardown:** executado e registrado.
-- **Validação automatizada:** resultado registrado em E10.
-- **Gitleaks:** varredura local do histórico Git sem segredos detectados, conforme registro E8. Reexecutar antes da publicação final.
+- **Etapas 1 a 7:** concluídas e documentadas.
+- **Etapa 8:** em andamento — relatório em revisão final, retrospectiva e índice de evidências em `docs/relatorio-pentest-fase3.md`.
+- **Cobertura:** 16 famílias de vulnerabilidades e oito desafios de quatro estrelas ou mais documentados; Score Board final registrado em `docs/evidencias/F3-E8/F3-E8-01-score-board-final.png`.
+- **Gitleaks:** Gitleaks 8.30.1 executado sobre o conteúdo elegível para publicação, sem detecções. A varredura do histórico completo examinou 44 commits, também sem detecções.
+- **Teardown:** concluído e verificado na Etapa 8. Clusters Kind e containers do laboratório removidos; backup SQLite preservado e validado; volume independente preservado. Evidência: `docs/evidencias/F3-E8/F3-E8-02-teardown-finalizado.png`.
+- **Indicador anti-cheat:** revisão técnica da implementação v20.3.0 documentada em `docs/relatorio-pentest-fase3.md`. O indicador foi identificado como heurística, não como probabilidade estatística. **Banca final:** ainda pendente de realização e aprovação.
+- **Trello:** comentário diário de encerramento da Etapa 8 ainda pendente.
 - **Clone limpo:** reproduções E9 e E11 realizadas pelo responsável pelo projeto; não houve confirmação de reprodução independente por terceiro.
 - **Etapa 1:** confirmar se a evidência específica é exigida e se existe captura correspondente.
-- **Documentação por etapa:** seis documentos individuais criados em `docs/etapas/`; revisão de consistência com o README ainda pendente.
-- **Revisão de segurança:** revisar arquivos, capturas, histórico Git e referências antes da publicação final.
+- **Documentação por etapa:** seis documentos individuais criados em `docs/etapas/`; revisão final de consistência ainda pendente.
+- **Revisão do repositório:** inventário e verificação de segredos realizados; revisão final de conteúdo, evidências e preparação do release ainda pendentes.
 
-Não considerar a Etapa 8 concluída até que a revisão final seja aprovada e os commits locais sejam publicados no GitHub.
+Não considerar a Etapa 8 concluída até que todos os critérios do DoD tenham evidências verificáveis, o teardown seja registrado, a banca seja aprovada e a publicação final seja realizada.
 
 ## 17. Persistência de dados — correção de inicialização
 
