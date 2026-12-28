@@ -2,7 +2,7 @@
 
 Data: 29/10/2026
 Repositório: https://github.com/Rodrigo-Ibanez/juiceshop-docker
-Clone de prova: C:\Users\Adm\Desktop\juiceshop-prova-readme
+Clone de prova: C:\Users\<usuario>\Desktop\juiceshop-prova-readme
 Cluster: juiceshop-prova
 
 ## Resultados

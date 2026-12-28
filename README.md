@@ -752,7 +752,7 @@ As validações foram realizadas com o banco SQLite existente, sem substituí-lo
 | Usuários | 25 |
 | Desafios | 116 |
 | Produtos | 56 |
-| Conta de teste | `rodrigopentests@gmail.com` |
+| Conta de teste | `[e-mail da conta de teste omitido]` |
 | Desafios concluídos | 35 |
 
 Foram testadas a inicialização e reinicialização de contêiner Docker, a substituição do Pod Kubernetes e a exclusão e recriação do objeto Deployment. Após cada operação, o banco no PVC manteve sua integridade, a conta e os 35 desafios concluídos.
